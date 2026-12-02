@@ -30,7 +30,7 @@ HumanEvalPack was released with OctoPack (Muennighoff et al., 2023) to evaluate 
   | python | `/workspace/solution.py` | `python3 solution.py` | exit code 0 |
 
 - **Upstream pre-processing applied at generation time**: the Python/C++ import helpers, Go import detection (based on `test_setup`), and Rust's `fn main(){}` prefix are written into the file, so what the agent runs is what gets graded.
-- **Tamper-resistant grading**: `tests/verify.py` finds the pristine upstream test block (`tests/test_block.txt`) at the end of the agent's file, takes everything before it as the candidate, re-appends the pristine tests (`candidate + "\n" + test`, as upstream), and runs the result in a fresh temp directory. If the test block was edited or deleted, the task fails.
+- **Tamper-resistant grading**: `tests/verify.py` finds the pristine upstream test block (`tests/test_block.txt`) at the end of the agent's file, takes everything before it as the candidate, re-appends the pristine tests (`candidate + "\n" + test`, as upstream), and runs the result in a fresh temp directory. The block is matched exactly first and, failing that, ignoring whitespace, because agents often run a formatter such as `gofmt` over the whole file; the tests that run are always the pristine copy. If the test block was otherwise edited or deleted, the task fails. The agent's final file is saved to `/logs/verifier/final_<file>` so a trial can be re-graded later.
 - **Per-language Docker images** (`src/humanevalpack/dockerfiles/`): Node 20 + `js-md5`; Temurin JDK 17; Go 1.22 with `testify` pre-fetched; Debian g++ with Boost and OpenSSL; Rust 1.83 with the upstream `Cargo.toml` dependencies (`rand 0.4`, `regex 1`, `md5 0.7`) prebuilt. Offline grading works for every language.
 - **Oracle**: `solution/solve.sh` writes the same file with the upstream `canonical_solution`.
 - **Data repairs**: five problems whose upstream `declaration` is not a valid prefix of the solutions are repaired at generation time (see *Notes & Caveats*); `tests/config.json` records the repair in `declaration_fix`.
@@ -66,6 +66,9 @@ src/humanevalpack/
 ├── parity_experiment.json
 ├── pyproject.toml
 ├── run_humanevalpack.yaml
+├── parity/
+│   ├── make_sample.py           # draws the 80-task parity sample (seed 20261201)
+│   └── parity_sample.json
 └── src/humanevalpack/
     ├── __init__.py
     ├── adapter.py               # HumanEvalPackAdapter: load HF data, write tasks
@@ -126,16 +129,39 @@ Flags:
 
 ## Comparison with Original Benchmark (Parity)
 
-Parity has not been run yet. The agent, model, and number of runs still need to be agreed with the Harbor team. The upstream harness is single-shot LLM generation with no agent support, so parity will need a fork of bigcode-evaluation-harness (Scenario 2) or another agreed setup. Results will be reported as mean ± sample SEM.
+The upstream harness (bigcode-evaluation-harness) only does single-shot generation, so parity follows **Scenario 2**: the same agent runs on both sides, and the original side is scored with the upstream evaluator (`HumanEvalFixTests.process_results` → `Muennighoff/code_eval_octopack`). Results are pass@1 in %, mean ± sample SEM over 3 runs per side.
 
 | Agent | Model | Metric | Number of Runs | Dataset Size | Original Benchmark Performance | Harbor Adapter Performance |
 |-------|-------|--------|------------------|--------------|------------------------------|----------------------------|
-| TBD | TBD | pass@1 | TBD | 818 | TBD | TBD |
+| mini-swe-agent@2.4.6 | openai/deepseek-v4.1-flash | pass@1 (%) | 3 | 80 (9.8% of 818) | 98.75 ± 0.72 | 99.58 ± 0.42 |
 
-Reproduction (Harbor side):
+Per run: original 98.75 / 97.50 / 100.00, Harbor 98.75 / 100.00 / 100.00. Per-task pass rates agree on 78 of 80 tasks (MSE 0.0028); the two differences are java-119 (original 2/3, Harbor 3/3) and java-142 (original 1/3, Harbor 2/3). By language, JS, Go, C++ and Rust are 100% on both sides; Java is 93.75% (original) vs 97.92% (Harbor).
+
+Setup:
+- **Sample**: 16 tasks per language (js, java, go, cpp, rust), drawn with seed `20261201` by `parity/make_sample.py`. The 5 repaired tasks are left out, so both sides see exactly the upstream data. The list is in `parity/parity_sample.json`.
+- **Same input on both sides**: the original side builds the runnable file and the instruction with the same rules as the adapter (verified identical for all 80 tasks), in the same per-language images with mini-swe-agent 2.4.6 installed the way Harbor installs it. Agent timeout is 600 s on both sides.
+- **Scoring on the original side**: the edited file is cut at the upstream test block (same rule as `tests/verify.py`), and the part before it is passed to the upstream `process_results` as the generation, one problem at a time.
+- **Infrastructure failures**: trials that failed before the agent started (agent install network errors, Docker build errors, setup timeouts) were re-run on both sides and are not counted. Agent and model failures, including timeouts, count as unsolved.
+
+Reproduction (original side), from the [`harbor-parity` branch of the bigcode-evaluation-harness fork](https://github.com/Mingqwqqaq/bigcode-evaluation-harness/tree/harbor-parity):
 
 ```bash
-harbor run -c src/humanevalpack/run_humanevalpack.yaml -a <agent> -m "<model>"
+docker build -f harbor_parity/Dockerfile.eval -t humanevalpack-original-eval .
+export OPENAI_API_KEY=... OPENAI_BASE_URL=...
+uv run --python 3.11 --with datasets --with evaluate python harbor_parity/run_agent.py \
+    --output-dir harbor_parity/outputs/run1 --model openai/deepseek-v4.1-flash -n 2
+docker run --rm -v "$PWD/harbor_parity:/hp" humanevalpack-original-eval \
+    python /hp/score.py --output-dir /hp/outputs/run1
+```
+
+Reproduction (Harbor side), from the adapters repository root:
+
+```bash
+# copy the sampled tasks listed in src/humanevalpack/parity/parity_sample.json
+# from datasets/humanevalpack into datasets/humanevalpack-parity, then:
+export OPENAI_API_KEY=... 
+harbor run -p datasets/humanevalpack-parity -a mini-swe-agent -m openai/deepseek-v4.1-flash \
+    --ak base_url=$OPENAI_BASE_URL --ak version=2.4.6 -n 3
 ```
 
 ## Notes & Caveats
@@ -148,7 +174,7 @@ func"` and `"struct"`). Agents edit files instead of producing a completion, so 
   - C++: upstream prepends `using namespace std;` *before* the includes. Here it comes after them, so the file compiles on its own.
   - Timeouts are more generous than upstream (e.g. `javac` 120 s instead of 5 s × 5 retries; Go wall clock 180 s with `-timeout=20s` as upstream). The run-step timeouts match upstream where they apply.
   - JavaScript keeps the strict upstream rule (any stdout/stderr output fails). The instruction states it explicitly, so agents don't fail by leaving debug prints in.
-- **Test integrity**: the agent must leave the trailing test block unchanged (trailing whitespace is ignored). Editing it gives reward 0.
+- **Test integrity**: the agent must leave the trailing test block unchanged. Whitespace changes are ignored (e.g. `gofmt` re-indenting it); any other edit gives reward 0.
 - **Repaired upstream data** (the canonical solution does not compile upstream for these problems):
   - Go/10, Go/32, Go/38, Go/50: `declaration` omits a helper function that the solution calls (`IsPalindrome`, `Poly`, `EncodeCyclic`, `EncodeShift`). The helper is taken from the upstream `prompt`, without its import block and `//` comments, so no docstring is added (HumanEvalFix gives no docstrings).
   - CPP/38: `declaration` already contains the first lines of the `decode_cyclic` body, which both solutions repeat. It is cut right after the `decode_cyclic` signature.
@@ -173,7 +199,8 @@ func"` and `"struct"`). Agents edit files instead of producing a completion, so 
 
 - **Rust tasks slow on first run**: the image prebuilds `rand`/`regex`/`md5` into `CARGO_TARGET_DIR=/opt/humanevalpack/rust-target`. Make sure the image build is not timing out (`build_timeout_sec = 1800`).
 - **Go `cannot find module`**: grading uses the image's pre-fetched module cache with `GOPROXY=off`. Rebuild the image if `go.mod`/`go.sum` under `/opt/humanevalpack/go` is missing.
-- **"test code ... was modified or removed"** in verifier output: the agent edited the trailing test block. See *Test integrity* above.
+- **"test code ... was modified or removed"** in verifier output: the agent edited the trailing test block beyond whitespace. See *Test integrity* above; the agent's final file is in `verifier/final_<file>`.
+- **Agent install times out inside task containers** (`AgentSetupTimeoutError`, `curl: (35)`, `Failed to download ...`): installed agents such as `mini-swe-agent` are downloaded at trial start, so they need a working network. If Docker Desktop's embedded DNS is slow on your host, pass a compose overlay that sets public resolvers, e.g. `--extra-docker-compose dns.yaml` with `services: {main: {dns: [1.1.1.1, 8.8.8.8]}}`.
 
 ## Citation
 
