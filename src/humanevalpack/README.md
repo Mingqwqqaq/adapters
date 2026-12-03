@@ -143,6 +143,13 @@ Setup:
 - **Scoring on the original side**: the edited file is cut at the upstream test block (same rule as `tests/verify.py`), and the part before it is passed to the upstream `process_results` as the generation, one problem at a time.
 - **Infrastructure failures**: trials that failed before the agent started (agent install network errors, Docker build errors, setup timeouts) were re-run on both sides and are not counted. Agent and model failures, including timeouts, count as unsolved.
 
+Links:
+- Original benchmark: [bigcode-evaluation-harness](https://github.com/bigcode-project/bigcode-evaluation-harness)
+- Fork used for the original side: [Mingqwqqaq/bigcode-evaluation-harness@harbor-parity](https://github.com/Mingqwqqaq/bigcode-evaluation-harness/tree/harbor-parity)
+- Adapter PR: [harbor-framework/adapters#142](https://github.com/harbor-framework/adapters/pull/142)
+- Parity artifacts: [harborframework/parity-experiments discussion #341](https://huggingface.co/datasets/harborframework/parity-experiments/discussions/341). That repository is over the Hub's file limit ([#129](https://github.com/harbor-framework/adapters/issues/129)), so the files are mirrored at [Mingqwq111/humanevalpack-parity-experiments](https://huggingface.co/datasets/Mingqwq111/humanevalpack-parity-experiments/tree/fe9e80c7836bc0f31ca02b917c2ed2a8eb4bf388/adapters/humanevalpack) until uploads work again.
+- Dataset PR: [harbor-framework/harbor-datasets#339](https://github.com/harbor-framework/harbor-datasets/pull/339)
+
 Reproduction (original side), from the [`harbor-parity` branch of the bigcode-evaluation-harness fork](https://github.com/Mingqwqqaq/bigcode-evaluation-harness/tree/harbor-parity):
 
 ```bash
