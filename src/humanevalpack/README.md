@@ -136,9 +136,9 @@ The upstream harness (bigcode-evaluation-harness) only does single-shot generati
 
 | Agent | Model | Metric | Number of Runs | Dataset Size | Original Benchmark Performance | Harbor Adapter Performance |
 |-------|-------|--------|------------------|--------------|------------------------------|----------------------------|
-| mini-swe-agent@2.4.6 | openai/deepseek-v4.1-flash | pass@1 (%) | 3 | 80 (9.8% of 818) | 98.75 ± 0.72 | 99.58 ± 0.42 |
+| mini-swe-agent@2.4.6 | openai/deepseek-v4.1-flash | pass@1 (%) | 3 | 80 (9.8% of 818) | 99.17 ± 0.42 | 99.58 ± 0.42 |
 
-Per run: original 98.75 / 97.50 / 100.00, Harbor 98.75 / 100.00 / 100.00. Per-task pass rates agree on 78 of 80 tasks (MSE 0.0028); the two differences are java-119 (original 2/3, Harbor 3/3) and java-142 (original 1/3, Harbor 2/3). By language, JS, Go, C++ and Rust are 100% on both sides; Java is 93.75% (original) vs 97.92% (Harbor).
+Per run: original 98.75 / 98.75 / 100.00, Harbor 98.75 / 100.00 / 100.00. Per-task pass rates agree on 79 of 80 tasks (MSE 0.0014); the one difference is java-142 (original 1/3, Harbor 2/3). By language, JS, Go, C++ and Rust are 100% on both sides; Java is 95.83% (original) vs 97.92% (Harbor).
 
 Setup:
 - **Sample**: 16 tasks per language (js, java, go, cpp, rust), drawn with seed `20261201` by `parity/make_sample.py`. The 5 repaired tasks are left out, so both sides see exactly the upstream data. The list is in `parity/parity_sample.json`.
@@ -151,7 +151,7 @@ Setup:
 
 Attempt ledger (everything that was run but is not in the reported numbers, or needs a label):
 - **Verifier rule change during run 1.** Harbor run 1 and original run 1 were first made with an exact-match rule for the test block. Agents often run `gofmt` over the whole Go file, which re-indents the test block, so that rule failed most Go trials (Harbor: Go 3/16) even when the fix was correct. Neither attempt kept the agent's final file, so they could not be re-scored. The rule was then changed to the whitespace-insensitive match (commit 8308a48, in both `tests/verify.py` and the original-side scorer), and the affected trials were re-run with the new rule: all 80 trials of Harbor run 1, and the 13 Go trials of original run 1 whose test block had been reformatted (go-7, 31, 42, 48, 49, 72, 82, 83, 91, 107, 117, 130, 145). The discarded first attempts are not counted on either side. Runs 2 and 3 used the final rule from the start.
-- **java-119, original run 2.** The trajectory ends with `litellm.InternalServerError … Connection error` after one API call, with no model output, and it is scored 0 under the policy above. This is an endpoint failure rather than an agent result, and java-119 is one of the two tasks where the sides disagree. Counted as a failure, it gives original run 2 = 97.50; if it were left out, run 2 would be 78/79 = 98.73.
+- **java-119, original run 2.** The trajectory ends with `litellm.InternalServerError … Connection error` after one API call, with no model output, This was an endpoint failure rather than an agent result, so the trial was re-run on 2026-12-16 with the same setup; the re-run passed. Original run 2 went from 97.50 (78/80) to 98.75 (79/80), and the original mean from 98.75 ± 0.72 to 99.17 ± 0.42. The failed first attempt is kept with the original-side artifacts.
 
 Links:
 - Original benchmark: [bigcode-evaluation-harness](https://github.com/bigcode-project/bigcode-evaluation-harness)
