@@ -37,17 +37,16 @@ PACKAGE_DIR = Path(__file__).resolve().parent
 TEMPLATE_DIR = PACKAGE_DIR / "task-template"
 DOCKERFILES_DIR = PACKAGE_DIR / "dockerfiles"
 
-# Upstream Cargo.toml used by the octopack evaluator (Muennighoff/code_eval_octopack)
-RUST_CARGO_TOML = """[package]
-name = "rust"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-rand = "0.4"
-regex = "1"
-md5 = "0.7.0"
-"""
+# Build configs pinned to the files used in the parity runs. Go: go.mod/go.sum
+# for testify; Rust: the upstream evaluator's Cargo.toml (Muennighoff/
+# code_eval_octopack) plus its Cargo.lock. They are written both into the
+# image build context (environment/workspace/) and into tests/, and the
+# verifier only reads the copies in /tests, which the agent cannot change.
+PINNED_DIR = PACKAGE_DIR / "pinned"
+PINNED_FILES = {
+    "go": ("go.mod", "go.sum"),
+    "rust": ("Cargo.toml", "Cargo.lock"),
+}
 
 VERIFIER_TIMEOUT = {
     "python": 120.0,
@@ -295,11 +294,13 @@ class HumanEvalPackAdapter:
         rel_file = Path(spec.file_path).relative_to("/workspace")
         (workspace / rel_file).parent.mkdir(parents=True, exist_ok=True)
         (workspace / rel_file).write_text(task.buggy_program, encoding="utf-8", newline="\n")
-        if spec.key == "rust":
-            (workspace / "Cargo.toml").write_text(RUST_CARGO_TOML, encoding="utf-8", newline="\n")
+        tests_dir = task_dir / "tests"
+        for name in PINNED_FILES.get(spec.key, ()):
+            data = (PINNED_DIR / spec.key / name).read_bytes()
+            (workspace / name).write_bytes(data)
+            (tests_dir / name).write_bytes(data)
 
         # Verifier inputs: pristine upstream test block + language config
-        tests_dir = task_dir / "tests"
         (tests_dir / "test_block.txt").write_text(task.row["test"], encoding="utf-8", newline="\n")
         (tests_dir / "config.json").write_text(
             json.dumps(

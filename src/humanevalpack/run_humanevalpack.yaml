@@ -18,14 +18,12 @@ environment:
 agents:
   - name: oracle
 
-# Parity agent/model are still to be agreed with the Harbor team; e.g.:
+# Parity agent/model (generate the 80-task sample with --split parity):
 # agents:
-#   - name: openhands
-#     model_name: openai/gpt-5-mini
-#
-# agents:
-#   - name: codex
-#     model_name: openai/gpt-5-mini
+#   - name: mini-swe-agent
+#     model_name: openai/deepseek-v4.1-flash
+#     kwargs:
+#       version: 2.4.6
 
 datasets:
   - path: datasets/humanevalpack
