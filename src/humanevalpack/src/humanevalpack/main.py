@@ -10,7 +10,7 @@ from .languages import DEFAULT_LANGUAGES, LANGUAGES
 # Default output dir: <repo>/datasets/<adapter_id>
 DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parents[4] / "datasets" / "humanevalpack"
 # The 80-task parity sample drawn by parity/make_sample.py
-PARITY_SAMPLE = Path(__file__).resolve().parents[2] / "parity" / "parity_sample.json"
+PARITY_SAMPLE = Path(__file__).with_name("parity_sample.json")
 
 
 def main() -> None:
@@ -38,8 +38,7 @@ def main() -> None:
         "--split",
         choices=["full", "parity"],
         default="full",
-        help="full: all tasks (default); parity: only the 80 tasks of "
-        "parity/parity_sample.json used in the parity experiments",
+        help="full: all tasks (default); parity: the 80 tasks used in the parity experiments",
     )
     parser.add_argument(
         "--task-ids",

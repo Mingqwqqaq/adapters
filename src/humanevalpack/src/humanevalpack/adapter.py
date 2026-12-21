@@ -279,7 +279,8 @@ class HumanEvalPackAdapter:
             "file_path": spec.file_path,
             "oracle_program": oracle.rstrip("\n"),
         }
-        for rel in ("task.toml", "instruction.md", "solution/solve.sh"):
+        # Write both shell entry points with LF, including on Windows.
+        for rel in ("task.toml", "instruction.md", "solution/solve.sh", "tests/test.sh"):
             path = task_dir / rel
             path.write_text(
                 render(path.read_text(encoding="utf-8"), replacements),

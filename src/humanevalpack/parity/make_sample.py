@@ -6,6 +6,7 @@ both sides grade identical upstream data.
 """
 import json
 import random
+from pathlib import Path
 
 SEED = 20261201
 PER_LANG = 16  # 5 x 16 = 80 tasks (~9.8% of 818)
@@ -18,5 +19,7 @@ for lang in LANGS:
     pool = [n for n in range(164) if f"{lang}-{n}" not in SKIP]
     sample[lang] = sorted(rng.sample(pool, PER_LANG))
 tasks = [f"{lang}-{n}" for lang in LANGS for n in sample[lang]]
-json.dump({"seed": SEED, "per_language": PER_LANG, "tasks": tasks}, open("parity_sample.json", "w"), indent=1)
+output = Path(__file__).resolve().parents[1] / "src" / "humanevalpack" / "parity_sample.json"
+with output.open("w", encoding="utf-8", newline="\n") as f:
+    json.dump({"seed": SEED, "per_language": PER_LANG, "tasks": tasks}, f, indent=1)
 print(len(tasks), tasks)

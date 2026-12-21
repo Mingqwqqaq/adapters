@@ -27,7 +27,18 @@ bug_type = "{bug_type}"
 failure_symptoms = "{failure_symptoms}"
 
 [verifier]
+environment_mode = "separate"
 timeout_sec = {verifier_timeout}
+
+# Store the edited file separately from the buggy copy in the fresh image.
+[[verifier.collect]]
+command = """
+set -e
+/usr/bin/rm -f /logs/artifacts/submission
+if [ -f '{file_path}' ] && [ ! -L '{file_path}' ]; then
+    /usr/bin/cp -T -- '{file_path}' /logs/artifacts/submission
+fi
+"""
 
 [agent]
 timeout_sec = 600.0
